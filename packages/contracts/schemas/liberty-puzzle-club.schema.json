@@ -1,0 +1,721 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://collectors-curators-enthusiasts.dev/schemas/liberty-puzzle-club.schema.json",
+  "title": "CCE Liberty Puzzle Club — Authentication and Transactional Email Contracts",
+  "$comment": "ADR-005. Server-only records under tenants/{TenantUUID}/lpc*. Every record carries TenantUUID. No record stores a raw Magic Link or invitation token; email records reference the recipient's UserUUID, never the address. Timestamps are ISO-8601 UTC in the contract and Firestore Timestamps at rest.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "clubRole": {
+      "type": "string",
+      "enum": [
+        "MEMBER",
+        "ADMIN"
+      ]
+    },
+    "portal": {
+      "type": "string",
+      "enum": [
+        "ADMIN",
+        "MEMBER"
+      ]
+    },
+    "memberStatus": {
+      "type": "string",
+      "enum": [
+        "INVITED",
+        "ACTIVE",
+        "SUSPENDED",
+        "REVOKED"
+      ]
+    },
+    "invitationStatus": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "ACCEPTED",
+        "CANCELLED",
+        "SUPERSEDED",
+        "EXPIRED"
+      ]
+    },
+    "templateId": {
+      "type": "string",
+      "enum": [
+        "AUTH_MAGIC_LINK",
+        "MEMBER_INVITATION",
+        "MEMBER_WELCOME",
+        "PUZZLE_REQUEST",
+        "REQUEST_ACCEPTED",
+        "REQUEST_DEFERRED",
+        "REQUEST_DECLINED",
+        "PUZZLE_HANDOFF",
+        "ADMIN_ALERT"
+      ]
+    },
+    "emailStatus": {
+      "type": "string",
+      "enum": [
+        "QUEUED",
+        "SENDING",
+        "RETRY_SCHEDULED",
+        "SENT",
+        "DELIVERY_DELAYED",
+        "DELIVERED",
+        "BOUNCED",
+        "FAILED",
+        "SUPPRESSED",
+        "COMPLAINED"
+      ],
+      "$comment": "Webhook updates only advance by precedence: QUEUED < SENDING = RETRY_SCHEDULED < SENT < DELIVERY_DELAYED < DELIVERED < BOUNCED = FAILED = SUPPRESSED < COMPLAINED."
+    },
+    "auditEventType": {
+      "type": "string",
+      "enum": [
+        "LOGIN_LINK_REQUESTED",
+        "LOGIN_LINK_SUPPRESSED",
+        "LOGIN_LINK_RATE_LIMITED",
+        "LOGIN_SUCCEEDED",
+        "LOGIN_REJECTED",
+        "LOGOUT",
+        "SESSIONS_REVOKED",
+        "INVITATION_CREATED",
+        "INVITATION_RESENT",
+        "INVITATION_CANCELLED",
+        "INVITATION_ACCEPTED",
+        "INVITATION_REJECTED",
+        "MEMBER_ROLES_CHANGED",
+        "MEMBER_ACCESS_REVOKED",
+        "EMAIL_SEND_FAILED",
+        "EMAIL_DELIVERY_PROBLEM"
+      ]
+    },
+    "clubMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "UserUUID",
+        "TenantUUID",
+        "Email",
+        "EmailHash",
+        "DisplayName",
+        "Roles",
+        "Status",
+        "AuthUID",
+        "EmailVerifiedAt",
+        "LastSignInAt",
+        "SessionsRevokedAt",
+        "InvitedByUserUUID",
+        "Version",
+        "CreatedAt",
+        "UpdatedAt"
+      ],
+      "properties": {
+        "UserUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "Email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "$comment": "Normalized (trimmed, lower-cased). Visible to the member and to administrators only."
+        },
+        "EmailHash": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "DisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "Roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/clubRole"
+          },
+          "contains": {
+            "const": "MEMBER"
+          },
+          "$comment": "Cumulative roles: MEMBER is always held; ADMIN is added on top."
+        },
+        "Status": {
+          "$ref": "#/$defs/memberStatus"
+        },
+        "AuthUID": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128,
+          "$comment": "Firebase Authentication uid linked at invitation acceptance; an existing verified CCE account is reused."
+        },
+        "EmailVerifiedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "LastSignInAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "SessionsRevokedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "$comment": "Sessions whose auth_time precedes this instant are rejected by trusted functions."
+        },
+        "InvitedByUserUUID": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "Version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "CreatedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "UpdatedAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "$comment": "lpcMembers/{UserUUID}. Unique per tenant by EmailHash through lpcMemberEmails/{EmailHash}."
+    },
+    "clubInvitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "InvitationUUID",
+        "TenantUUID",
+        "UserUUID",
+        "Roles",
+        "Status",
+        "TokenHash",
+        "InvitedByUserUUID",
+        "ExpiresAt",
+        "CreatedAt",
+        "UpdatedAt",
+        "AcceptedAt",
+        "ClosedAt",
+        "EmailUUID"
+      ],
+      "properties": {
+        "InvitationUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "UserUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "Roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/clubRole"
+          },
+          "contains": {
+            "const": "MEMBER"
+          },
+          "$comment": "Cumulative roles: MEMBER is always held; ADMIN is added on top."
+        },
+        "Status": {
+          "$ref": "#/$defs/invitationStatus"
+        },
+        "TokenHash": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "InvitedByUserUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "ExpiresAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "CreatedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "UpdatedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "AcceptedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ClosedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "EmailUUID": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "$comment": "lpcInvitations/{InvitationUUID}. INVITATION_TTL_DAYS (default 7). Resending supersedes the pending invitation and issues a new token."
+    },
+    "authToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "TokenHash",
+        "TenantUUID",
+        "Purpose",
+        "UserUUID",
+        "InvitationUUID",
+        "RequestedPortal",
+        "ExpiresAt",
+        "ConsumedAt",
+        "RevokedAt",
+        "CreatedAt",
+        "PurgeAfter"
+      ],
+      "properties": {
+        "TokenHash": {
+          "$ref": "#/$defs/sha256Hex"
+        },
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "Purpose": {
+          "type": "string",
+          "enum": [
+            "LOGIN",
+            "INVITATION"
+          ]
+        },
+        "UserUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "InvitationUUID": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "RequestedPortal": {
+          "$ref": "#/$defs/portal"
+        },
+        "ExpiresAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "ConsumedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "RevokedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "CreatedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "PurgeAfter": {
+          "$ref": "#/$defs/timestamp",
+          "$comment": "Firestore TTL policy field."
+        }
+      },
+      "$comment": "lpcAuthTokens/{TokenHash}. TokenHash = SHA-256 of a 256-bit CSPRNG token; the raw token exists only in the emailed URL fragment. Redemption is atomic and single-use. LOGIN tokens expire after MAGIC_LINK_TTL_MINUTES (default 15)."
+    },
+    "emailRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "EmailUUID",
+        "TenantUUID",
+        "TemplateId",
+        "RecipientUserUUID",
+        "Status",
+        "TemplateData",
+        "IdempotencyKey",
+        "ResendEmailId",
+        "Attempts",
+        "NextAttemptAt",
+        "LeaseUntil",
+        "LastErrorCode",
+        "LastEventType",
+        "LastEventAt",
+        "SentAt",
+        "DeliveredAt",
+        "CreatedAt",
+        "UpdatedAt"
+      ],
+      "properties": {
+        "EmailUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "TemplateId": {
+          "$ref": "#/$defs/templateId"
+        },
+        "RecipientUserUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "Status": {
+          "$ref": "#/$defs/emailStatus"
+        },
+        "TemplateData": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "$comment": "Validated template variables for queued notifications. Always null for AUTH_MAGIC_LINK and MEMBER_INVITATION."
+        },
+        "IdempotencyKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "ResendEmailId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "Attempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "NextAttemptAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "$comment": "Set only while QUEUED or RETRY_SCHEDULED."
+        },
+        "LeaseUntil": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "$comment": "Set only while SENDING."
+        },
+        "LastErrorCode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "LastEventType": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "LastEventAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "SentAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "DeliveredAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "CreatedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "UpdatedAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "$comment": "lpcEmails/{EmailUUID}: outbox and delivery log."
+    },
+    "auditEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "AuditEventUUID",
+        "TenantUUID",
+        "Type",
+        "ActorUserUUID",
+        "SubjectUserUUID",
+        "EmailHash",
+        "Reason",
+        "Detail",
+        "OccurredAt"
+      ],
+      "properties": {
+        "AuditEventUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "Type": {
+          "$ref": "#/$defs/auditEventType"
+        },
+        "ActorUserUUID": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "SubjectUserUUID": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "EmailHash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256Hex"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "$comment": "Only when no member could be resolved."
+        },
+        "Reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "Detail": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "OccurredAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "$comment": "lpcAuditEvents/{AuditEventUUID}. Append-only. Never contains tokens, token hashes, raw addresses or IP addresses."
+    },
+    "webhookReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "WebhookMessageId",
+        "TenantUUID",
+        "EventType",
+        "ResendEmailId",
+        "EmailUUID",
+        "Outcome",
+        "ReceivedAt",
+        "PurgeAfter"
+      ],
+      "properties": {
+        "WebhookMessageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "EventType": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "ResendEmailId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "EmailUUID": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "Outcome": {
+          "type": "string",
+          "enum": [
+            "APPLIED",
+            "IGNORED",
+            "UNMATCHED"
+          ]
+        },
+        "ReceivedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "PurgeAfter": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "$comment": "lpcWebhookReceipts/{svix-id}: deduplication of Resend webhook deliveries."
+    },
+    "clubEmailSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "TenantUUID",
+        "LastSuccessfulSendAt",
+        "LastWebhookReceivedAt",
+        "UpdatedAt"
+      ],
+      "properties": {
+        "TenantUUID": {
+          "$ref": "#/$defs/uuid"
+        },
+        "LastSuccessfulSendAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "LastWebhookReceivedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "UpdatedAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "$comment": "lpcSettings/email: operational health signals for the Admin diagnostics panel."
+    }
+  }
+}

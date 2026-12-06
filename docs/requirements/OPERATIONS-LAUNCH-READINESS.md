@@ -45,6 +45,8 @@ A transactional email capability is MVP infrastructure, required by password res
 - Invitation and notification email uses one designated transactional provider (e.g. Postmark or SendGrid — selection recorded here when made) with SPF, DKIM, and DMARC configured before launch.
 - Email content contains no private record data beyond what the recipient is entitled to see.
 
+**Selection recorded (2026-12-06), Liberty Puzzle Club module:** Resend is the designated transactional provider for the Liberty Puzzle Club, sending from the verified domain `puzzle-collectors.com` (SPF, DKIM and return-path verified in Resend; DMARC review pending). See `docs/architecture/ADR-005-liberty-puzzle-club-resend-email.md` and `docs/modules/liberty-puzzle-club/RESEND-DEVOPS-RUNBOOK.md`. The provider for `orchid-enthusiasts.com` remains to be selected.
+
 ## 5. Error and crash reporting (finding 32)
 
 - The PWA reports unhandled exceptions, failed sync operations, and command failures to an error-reporting service (Sentry or equivalent), tagged with app version and anonymous session id.
