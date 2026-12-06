@@ -6,7 +6,9 @@
 - Source checklist: *CCE Liberty Puzzle Club — Resend DevOps Implementation Guide & Checklist* (R01–R09, section 12 sign-off). The sending domain changed from `collectors-curators-enthusiasts.com` to **`puzzle-collectors.com`** on 2026-12-06.
 - Last updated: 2026-12-06
 
-> **Never** paste an API key or webhook secret into chat, email, tickets, `.env` files, ZIPs, backups or this repository. Secrets go into Cloud Secret Manager through `firebase functions:secrets:set`, which prompts for the value.
+> **Never** paste an API key or webhook secret into chat, email, tickets, `.env` files, ZIPs, backups or this repository. Secrets go into Cloud Secret Manager through `npx firebase functions:secrets:set`, which prompts for the value.
+
+Every command below works the same in bash, zsh and PowerShell on macOS, Linux and Windows. Run them from `packages/liberty-puzzle-club-functions` after `npm run setup` (section 5.0). The Firebase CLI comes with the package, so it is run as `npx firebase`; no global install is needed.
 
 Status words used below: **Done** (evidenced), **Implemented** (in code with automated tests; still to be deployed and checked in an environment), **Pending** (DevOps or QA action), **Open** (needs a decision or another module).
 
@@ -57,7 +59,7 @@ Status words used below: **Done** (evidenced), **Implemented** (in code with aut
 | Create restricted sending-only API key | Pending | Section 4 |
 | Restrict key to authorized sending domain | Pending | Domain: `puzzle-collectors.com` |
 | Create separate development and production credentials | Pending | One key per Firebase project |
-| Store credentials in secure secret manager | Pending | Cloud Secret Manager through `firebase functions:secrets:set` |
+| Store credentials in secure secret manager | Pending | Cloud Secret Manager through `npx firebase functions:secrets:set` |
 | Inject environment variables into backend | Implemented | Secrets bound per function; non-secret values from `.env.<project>` |
 | Exclude secrets from source control, ZIPs and backups | Implemented | `.gitignore`; `check-config` and `bootstrap-admin` refuse env files that contain secrets; no secret reaches the PWA |
 | Document API key rotation and revocation | Done | Section 9.1 |
@@ -186,7 +188,7 @@ For **each** Firebase project (development, staging, production):
 2. Copy the key once, straight into the secret prompt (nothing else):
 
    ```bash
-   firebase functions:secrets:set RESEND_API_KEY --project <firebase-project-id>
+   npx firebase functions:secrets:set RESEND_API_KEY --project <firebase-project-id>
    ```
 
 3. Record in the access register: key name, environment, creation date and owner. Never record the value.
@@ -196,6 +198,34 @@ The functions check that the key starts with `re_`. Secrets are pinned to a vers
 ## 5. Firebase environment and deployment
 
 Run these steps once per Firebase project.
+
+### 5.0 Workstation setup (any computer)
+
+Install Node.js 22 (pinned in `.nvmrc`), Java 21 or later (Firestore emulator tests only) and the Google Cloud CLI. Then, from a clone of the repository or an unzipped portable bundle (`npm run bundle`; see the package README):
+
+```bash
+cd packages/liberty-puzzle-club-functions
+```
+
+```bash
+npm run setup
+```
+
+`npm run setup` checks the tools, does a clean install, and runs the typecheck, unit tests, emulator tests and build. Then sign in:
+
+```bash
+npx firebase login
+```
+
+```bash
+gcloud auth login
+```
+
+```bash
+gcloud auth application-default login
+```
+
+Secrets are never copied between computers. They stay in each project's Secret Manager, and a signed-in workstation reads them there.
 
 ### 5.1 Project prerequisites
 
@@ -209,19 +239,17 @@ Run these steps once per Firebase project.
 
 - **App Check.** Register the PWA (reCAPTCHA Enterprise) and later the iOS and Android shells (App Attest, Play Integrity). Every club callable enforces App Check.
 - **Security Rules.** The `tenants/{TenantUUID}/lpc*` collections are server-only. Under deny-by-default rules, make sure no rule grants client access to any `lpc*` collection, and add a Rules test that proves it.
-- **Indexes and TTL.** Merge `packages/liberty-puzzle-club-functions/firestore.indexes.json` into the project's `firestore.indexes.json`. It holds five composite indexes and TTL policies on `PurgeAfter` for `lpcAuthTokens`, `lpcRateLimits` and `lpcWebhookReceipts`. Deploy with `firebase deploy --only firestore:indexes`.
+- **Indexes and TTL.** Merge `packages/liberty-puzzle-club-functions/firestore.indexes.json` into the project's `firestore.indexes.json`. It holds five composite indexes and TTL policies on `PurgeAfter` for `lpcAuthTokens`, `lpcRateLimits` and `lpcWebhookReceipts`. Deploy with `npx firebase deploy --only firestore:indexes`.
 
 ### 5.2 Configuration
 
-```bash
-cd packages/liberty-puzzle-club-functions
-```
+Create the environment file from `.env.example`:
 
 ```bash
-cp .env.example .env.<firebase-project-id>
+npm run setup -- --skip-emulator --project <firebase-project-id>
 ```
 
-Fill in `APP_ENV`, `APP_BASE_URL` (the PWA origin) and `LPC_TENANT_UUID` (a new UUID per environment; keep it stable). Then validate the file:
+Fill in `APP_ENV`, `APP_BASE_URL` (the PWA origin) and `LPC_TENANT_UUID` (a new UUID per environment, for example from `node -e "console.log(crypto.randomUUID())"`; keep it stable, and reuse the existing value when moving to another computer). Then validate the file:
 
 ```bash
 npm run check-config -- .env.<firebase-project-id>
@@ -231,18 +259,14 @@ npm run check-config -- .env.<firebase-project-id>
 
 ### 5.3 Build, test and deploy
 
-The Firestore emulator needs Java 21 or later.
-
-```bash
-npm ci
-```
+The Firestore emulator needs Java 21 or later. `npm run setup` has already run the full check; to run it again:
 
 ```bash
 npm run check
 ```
 
 ```bash
-firebase deploy --only functions:liberty-puzzle-club --project <firebase-project-id>
+npx firebase deploy --only functions:liberty-puzzle-club --project <firebase-project-id>
 ```
 
 The deploy prompts for any missing parameter. It deploys 16 functions: 13 callables, the webhook, the outbox trigger and the retry sweeper.
@@ -256,16 +280,16 @@ The deploy prompts for any missing parameter. It deploys 16 functions: 13 callab
      { "source": "/api/webhooks/resend", "function": { "functionId": "lpcResendWebhook", "region": "us-central1" } }
      ```
 
-   - Until Hosting exists: the function URL that `firebase deploy` prints for `lpcResendWebhook`.
+   - Until Hosting exists: the function URL that the deploy prints for `lpcResendWebhook`.
 2. Resend → Webhooks → Add endpoint, with events `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.failed`, `email.suppressed` and `email.complained`. Do not enable open or click events.
 3. Copy the endpoint's signing secret (`whsec_…`) into Secret Manager, then redeploy:
 
    ```bash
-   firebase functions:secrets:set RESEND_WEBHOOK_SECRET --project <firebase-project-id>
+   npx firebase functions:secrets:set RESEND_WEBHOOK_SECRET --project <firebase-project-id>
    ```
 
    ```bash
-   firebase deploy --only functions:liberty-puzzle-club --project <firebase-project-id>
+   npx firebase deploy --only functions:liberty-puzzle-club --project <firebase-project-id>
    ```
 
 4. Send any email (section 6). In Resend → Webhooks, deliveries should show HTTP 200, and the Admin diagnostics panel should show the webhook as `CONNECTED`.
@@ -274,14 +298,10 @@ Events from another environment or tenant on a shared Resend account are acknowl
 
 ## 6. First administrator and first test email
 
-Every invitation needs an existing administrator, so the first one is created by an operator command. It runs on an operator workstation with the operator's own Google credentials. The API key is passed to this one command and is never printed.
+Every invitation needs an existing administrator, so the first one is created by an operator command. It runs on an operator workstation signed in as in section 5.0. It reads the API key from the project's Secret Manager with the operator's `gcloud` sign-in, holds it in memory only and never prints it. `RESEND_API_KEY`, if set in the environment, takes precedence.
 
 ```bash
-gcloud auth application-default login
-```
-
-```bash
-RESEND_API_KEY="$(gcloud secrets versions access latest --secret=RESEND_API_KEY --project=<firebase-project-id>)" npm run bootstrap-admin -- --project <firebase-project-id> --email <admin address> --name "<display name>"
+npm run bootstrap-admin -- --project <firebase-project-id> --email <admin address> --name "<display name>"
 ```
 
 The command:
@@ -333,13 +353,13 @@ The functions assume the following in the club PWA:
 ### 9.1 API key rotation (planned: every 90 days, or immediately if exposed)
 
 1. Create a new sending-only key (section 4).
-2. Run `firebase functions:secrets:set RESEND_API_KEY`, then redeploy the codebase.
+2. Run `npx firebase functions:secrets:set RESEND_API_KEY`, then redeploy the codebase.
 3. Send a test email from the Admin portal and confirm `SENT`.
 4. Delete the old key in Resend. If the key was exposed, delete it **first** and accept a short sending outage; notifications queue and retry, and members request new links.
 
 ### 9.2 Webhook secret rotation
 
-Create a replacement endpoint (or rotate the secret, if Resend offers it for the endpoint). Store the new `whsec_…` with `firebase functions:secrets:set RESEND_WEBHOOK_SECRET`, redeploy, confirm deliveries return 200, then remove the old endpoint. While the two are out of step, Resend retries the rejected deliveries.
+Create a replacement endpoint (or rotate the secret, if Resend offers it for the endpoint). Store the new `whsec_…` with `npx firebase functions:secrets:set RESEND_WEBHOOK_SECRET`, redeploy, confirm deliveries return 200, then remove the old endpoint. While the two are out of step, Resend retries the rejected deliveries.
 
 ### 9.3 Webhook recovery and replay
 

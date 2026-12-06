@@ -15,17 +15,19 @@ Sending domain: `puzzle-collectors.com`. Sender: `CCE Liberty Puzzle Club <puzzl
 
 ## Commands
 
-Requires Node 22. The emulator tests also need Java 21 or later.
+Requires Node 22 (`.nvmrc`). The emulator tests also need Java 21 or later. The Firebase CLI is a dev dependency: run it as `npx firebase`. Every command works on macOS, Linux and Windows.
 
 | Command | Purpose |
 |---|---|
+| `npm run setup` | Set up a new computer: check tools, clean install, typecheck, all tests, build |
 | `npm run typecheck` | TypeScript, strict |
 | `npm test` | Unit tests (in-memory repository, fake transport and identity) |
 | `npm run test:emulator` | Transaction, isolation and contract tests on the Firestore emulator |
 | `npm run check` | All of the above |
 | `npm run check-config -- .env.<project>` | Validate an environment's configuration before deploying |
 | `npm run bootstrap-admin -- --project <id> --email <address> --name "<name>"` | Operator command: invite the club's first administrator (runbook section 6) |
-| `npm run deploy` | `firebase deploy --only functions:liberty-puzzle-club` (add `--project`) |
+| `npm run deploy` | `firebase deploy --only functions:liberty-puzzle-club` (add `-- --project <id>`) |
+| `npm run bundle` | Build a portable zip of the module for another computer |
 
 ## Configuration
 
@@ -34,14 +36,23 @@ Non-secret values (guide section 6) live in `.env.<firebase-project-id>`; start 
 Secrets live only in Cloud Secret Manager:
 
 ```bash
-firebase functions:secrets:set RESEND_API_KEY
+npx firebase functions:secrets:set RESEND_API_KEY --project <firebase-project-id>
 ```
 
 ```bash
-firebase functions:secrets:set RESEND_WEBHOOK_SECRET
+npx firebase functions:secrets:set RESEND_WEBHOOK_SECRET --project <firebase-project-id>
 ```
 
 Never put a key in `.env` files, source, chat or email. `check-config` and `bootstrap-admin` refuse an env file that contains one.
+
+## Moving to another computer
+
+There are two ways:
+
+- **Clone the repository**, then run `npm run setup` in this folder.
+- **Portable bundle.** Run `npm run bundle` here. It writes `dist/liberty-puzzle-club-portable-<commit>.zip` with this package, the data contract, ADR-005 and the runbook, keeping the repository layout. Copy the zip, unzip it, then run `npm run setup` in `liberty-puzzle-club/packages/liberty-puzzle-club-functions`. The zip's own `README.md` (from `portable/README.md`) covers tool installation for each operating system.
+
+The bundle holds committed files only. It never contains `node_modules`, `lib`, `.env.local`, `.secret.local` or logs, and the command refuses to build if anything secret-looking was committed. Secrets are not copied: they stay in each Firebase project's Secret Manager. Uncommitted `.env.<project>` files must be copied separately; keep each environment's existing `LPC_TENANT_UUID`.
 
 ## Functions
 
@@ -73,6 +84,8 @@ src/
   store/                   Repository port, Firestore adapter, in-memory adapter
   ops/                     Operator commands: check-config, bootstrap-admin
 test/                      Unit tests; test/emulator/ runs against the Firestore emulator
+scripts/                   setup.mjs (new computer) and bundle.mjs (portable zip), Node built-ins only
+portable/README.md         Top-level README of the portable bundle
 firestore.indexes.json     Indexes and TTL policies to merge into the project index file
 ```
 

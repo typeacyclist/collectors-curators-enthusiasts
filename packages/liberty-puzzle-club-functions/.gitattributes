@@ -1,0 +1,6 @@
+# Keep LF line endings on every operating system (tests and .env parsing rely on them).
+* text=auto eol=lf
+*.zip binary
+
+# Kept out of `npm run bundle` zips: portable/README.md becomes the bundle's top-level README instead.
+/portable export-ignore

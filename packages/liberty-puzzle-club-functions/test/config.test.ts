@@ -73,8 +73,8 @@ describe(".env files (check-config and bootstrap-admin)", () => {
 
   it("accepts the example once the two required values are filled, keeping the guide's defaults", () => {
     const filled = example
-      .replace(/^APP_BASE_URL=$/m, "APP_BASE_URL=https://club.puzzle-collectors.com")
-      .replace(/^LPC_TENANT_UUID=$/m, `LPC_TENANT_UUID=${TENANT}`);
+      .replace(/^APP_BASE_URL=\r?$/m, "APP_BASE_URL=https://club.puzzle-collectors.com")
+      .replace(/^LPC_TENANT_UUID=\r?$/m, `LPC_TENANT_UUID=${TENANT}`);
     const config = loadEnvFileConfig(write(filled));
     expect(config).toMatchObject({ appEnv: "production", magicLinkTtlMinutes: 15, invitationTtlDays: 7, sessionMaxAgeDays: 7 });
     expect(formatFromHeader(config.email)).toBe("CCE Liberty Puzzle Club <puzzlemaster@puzzle-collectors.com>");
