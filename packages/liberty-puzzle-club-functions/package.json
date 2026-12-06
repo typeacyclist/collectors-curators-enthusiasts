@@ -1,0 +1,35 @@
+{
+  "name": "@cce/liberty-puzzle-club-functions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CCE Liberty Puzzle Club v3.0.0: Resend transactional email, Magic Link authentication, member invitations and delivery webhooks as TypeScript Cloud Functions for Firebase.",
+  "type": "module",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run test:emulator",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-lpc \"vitest run -c vitest.emulator.config.ts\"",
+    "check-config": "npm run build && node lib/ops/check-config.js",
+    "bootstrap-admin": "npm run build && node lib/ops/bootstrap-admin.js",
+    "deploy": "firebase deploy --only functions:liberty-puzzle-club"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0",
+    "resend": "^6.42.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "firebase-tools": "^15.38.1",
+    "standardwebhooks": "^1.4.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

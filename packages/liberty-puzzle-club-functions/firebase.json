@@ -1,0 +1,18 @@
+{
+  "functions": [
+    {
+      "source": ".",
+      "codebase": "liberty-puzzle-club",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", "test", "coverage", ".env.local", "*.log", "vitest*.ts", "firestore.indexes.json"],
+      "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run build"]
+    }
+  ],
+  "emulators": {
+    "firestore": { "port": 8080 },
+    "auth": { "port": 9099 },
+    "functions": { "port": 5001 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

@@ -12,9 +12,10 @@ Review changes against these sources in order:
 2. `docs/architecture/ADR-001-ai-native-mobile-offline.md`
 3. `docs/architecture/ADR-002-batch-intake-finops.md`
 4. `docs/architecture/ADR-003-retire-fastapi-adopt-firebase-native.md`
-5. `CCE  Orchid Enthusiasts MVP Definition - WORKING.md`
-6. JSON Schema contracts under `packages/contracts/schemas/`
-7. `AGENTS.md`
+5. `docs/architecture/ADR-005-liberty-puzzle-club-resend-email.md` (for changes to the Liberty Puzzle Club module)
+6. `CCE  Orchid Enthusiasts MVP Definition - WORKING.md`
+7. JSON Schema contracts under `packages/contracts/schemas/`
+8. `AGENTS.md`
 
 The MVP definition governs product and experience scope. The accepted ADRs govern technical mechanisms where the former hosting plan conflicts with the current architecture.
 

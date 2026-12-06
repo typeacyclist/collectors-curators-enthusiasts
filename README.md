@@ -16,7 +16,7 @@ Completed foundation work includes:
 - initial language-neutral JSON Schema contracts
 - repository and code-review guardrails
 
-The React/TypeScript PWA, Firebase Functions, Security Rules, Emulator Suite, and CI workspaces have not yet been scaffolded.
+The React/TypeScript PWA, Security Rules, and CI workspaces have not yet been scaffolded. The first Cloud Functions package, `packages/liberty-puzzle-club-functions`, implements Resend email and Magic Link sign-in for the Liberty Puzzle Club module (ADR-005), with unit and Firestore Emulator tests. Its DevOps setup and tracker are in `docs/modules/liberty-puzzle-club/RESEND-DEVOPS-RUNBOOK.md`.
 
 ## Authoritative sources
 
@@ -27,11 +27,12 @@ Use these documents in this order when implementation details conflict:
 3. `docs/architecture/ADR-002-batch-intake-finops.md`
 4. `docs/architecture/ADR-003-retire-fastapi-adopt-firebase-native.md`
 5. `docs/architecture/ADR-004-client-side-search.md`
-6. `CCE  Orchid Enthusiasts MVP Definition - WORKING.md`
-7. `docs/requirements/` (account/tenant lifecycle, operations, privacy/legal, measurement/NFR, orchid domain)
-8. `packages/contracts/schemas/`
-9. `AGENTS.md`
-10. `MVP-PRIORITIES.md`
+6. `docs/architecture/ADR-005-liberty-puzzle-club-resend-email.md` (Liberty Puzzle Club module)
+7. `CCE  Orchid Enthusiasts MVP Definition - WORKING.md`
+8. `docs/requirements/` (account/tenant lifecycle, operations, privacy/legal, measurement/NFR, orchid domain)
+9. `packages/contracts/schemas/`
+10. `AGENTS.md`
+11. `MVP-PRIORITIES.md`
 
 `docs/CODE-REVIEW.md` provides the implementation-review checklist. `docs/REPOSITORY-AUDIT-2026-08-05.md` records the repository retirement review. `docs/MVP-REQUIREMENTS-GAP-ANALYSIS-2026-08-05.md` records the requirements gap analysis and its resolution log; the adopted requirements live under `docs/requirements/` (account/tenant lifecycle, operations and launch readiness, privacy/legal/compliance, measurement/acceptance/NFRs, orchid domain).
 
@@ -80,7 +81,11 @@ FastAPI, Cloud Run as the primary application host, and Cloud SQL/PostgreSQL as 
 │   │   ├── ADR-001-ai-native-mobile-offline.md
 │   │   ├── ADR-002-batch-intake-finops.md
 │   │   ├── ADR-003-retire-fastapi-adopt-firebase-native.md
-│   │   └── ADR-004-client-side-search.md
+│   │   ├── ADR-004-client-side-search.md
+│   │   └── ADR-005-liberty-puzzle-club-resend-email.md
+│   ├── modules/
+│   │   └── liberty-puzzle-club/
+│   │       └── RESEND-DEVOPS-RUNBOOK.md
 │   └── requirements/
 │       ├── ACCOUNT-TENANT-LIFECYCLE.md
 │       ├── MEASUREMENT-ACCEPTANCE-NFR.md
@@ -88,10 +93,12 @@ FastAPI, Cloud Run as the primary application host, and Cloud SQL/PostgreSQL as 
 │       ├── ORCHID-DOMAIN-REQUIREMENTS.md
 │       └── PRIVACY-LEGAL-COMPLIANCE.md
 └── packages/
-    └── contracts/
-        └── schemas/
-            ├── batch.schema.json
-            └── core.schema.json
+    ├── contracts/
+    │   └── schemas/
+    │       ├── batch.schema.json
+    │       ├── core.schema.json
+    │       └── liberty-puzzle-club.schema.json
+    └── liberty-puzzle-club-functions/   TypeScript Cloud Functions: Resend email, Magic Links, webhooks
 ```
 
 ## Retired implementation

@@ -1,0 +1,94 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "lpcEmails",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "Status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "CreatedAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "lpcInvitations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "Status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ExpiresAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "lpcInvitations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "UserUUID",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "lpcAuthTokens",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "Purpose",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "CreatedAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "lpcAuditEvents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "Type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "OccurredAt",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "lpcAuthTokens",
+      "fieldPath": "PurgeAfter",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "lpcRateLimits",
+      "fieldPath": "PurgeAfter",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "lpcWebhookReceipts",
+      "fieldPath": "PurgeAfter",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
+}
